@@ -2,50 +2,62 @@ import { SELECT_OPTIONS_SCHEMA_MAP } from '@frontend/constants/maps/selectOption
 import { useCloseModalOnMouseClickOutside } from '@frontend/hooks/useCloseModalOnMouseClickOutside.hook';
 import type { SelectOptionsSchema } from '@shared/types/selectOptionsSchema.type';
 import { forwardRef, useState, type ButtonHTMLAttributes } from 'react'
+import type { SelectOption } from '@shared/types/selectOptions.type';
 
 type Props<T> = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onSelect'> & {
-  label?: string;
-  error?: string;
-  placeholder: string;
-  textSize?: 'BASE' | 'LG' | 'SM';
-  selectedOptionPlaceholderShow? : boolean;
-  optionsSchema: SelectOptionsSchema;
-  onSelect: (value: T) => void;
-  gridConfig?: `grid-cols-${number}`;
-  value?: T;
-  Icon?: React.ElementType;
-  customStyle?: {
-    label?: string;
-    input?: string;
-    container?: string;
-    options?: {
-      container?: string;
-      button?: string;
+  label?                          : string;
+  error?                          : string;
+  placeholder                     : string;
+  textSize?                       : 'BASE' | 'LG' | 'SM';
+  selectedOptionPlaceholderShow?  : boolean;
+  optionsSchema?                  : SelectOptionsSchema;
+  externalOptionsSchema?          : SelectOption[];
+  multipleOptions?                : boolean;
+  onSelect                        : (value: T | T[]) => void;
+  value?                          : T | T[];
+  gridConfig?                     : `grid-cols-${number}`;
+  Icon?                           : React.ElementType;
+  customStyle? : {
+    label?     : string;
+    input?     : string;
+    container? : string;
+    options? : {
+      container? : string;
+      button?    : string;
     };
   };
 };
 
 const Default = forwardRef(
   <T extends string>(
-    props: Props<T>, 
-    ref: React.Ref<HTMLButtonElement>
+    props : Props<T>, 
+    ref   : React.Ref<HTMLButtonElement>
   ) => {
     const { 
       label,
       error, 
       customStyle, 
     } = props;
+
+    const isMultiple = props.multipleOptions;
+    const selectedValues = Array.isArray(props.value)
+      ? props.value
+      : props.value
+        ? [props.value]
+        : []
+    ;
+
+    const optionsSchema = props.externalOptionsSchema ?? SELECT_OPTIONS_SCHEMA_MAP[props.optionsSchema!];
     
+    const selectedOptions = optionsSchema.filter(item => selectedValues.includes(item.value as T));
+
     const Icon = props.Icon;
     
     const [showOptions, setShowOptions] = useState<boolean>(false);
     const { containerRef } = useCloseModalOnMouseClickOutside(setShowOptions);
-
-    const selectedOption = SELECT_OPTIONS_SCHEMA_MAP[props.optionsSchema]
-      .find(item => item.value === props.value);
     
     return (
-      <div className={`flex-1 flex flex-col gap-1 w-full ${customStyle?.container ?? ''}`}>
+      <div className={`flex flex-col gap-1 ${customStyle?.container ?? ''}`}>
         {label && (
           <label className={`text-orange-500 text-sm font-semibold ${customStyle?.label ?? ''}`}>
             { label }
@@ -63,7 +75,7 @@ const Default = forwardRef(
           ref={ref}
           onClick={() => setShowOptions(prev => !prev)}
           className={`
-            px-2 flex-1 py-1 text-orange-400 text-sm flex cursor-pointer gap-2 justify-center items-center hover:bg-amber-100/30 active:brightness-90
+            flex-1 px-10 py-1 text-orange-400 text-sm flex cursor-pointer gap-2 justify-center items-center hover:bg-amber-100/30 active:brightness-90
             ${customStyle?.input ?? ''}
             ${showOptions ? 'border-b' : ''}
           `}>
@@ -71,7 +83,9 @@ const Default = forwardRef(
     
             <span className={`mb-0.5`}>
               { props.selectedOptionPlaceholderShow ? (
-                selectedOption?.label ?? props.placeholder 
+                selectedOptions.length > 0
+                  ? selectedOptions.map(item => item.label).join(', ')
+                  : props.placeholder
               ) : (
                 props.placeholder 
               )}
@@ -80,27 +94,54 @@ const Default = forwardRef(
           
           {showOptions && (
             <div className={`
-              absolute top-full left-0 w-full z-10 bg-[#F8FBF1] border border-t-0 rounded-b-xl border-orange-300 overflow-hidden
+              absolute top-full max-h-50 overflow-y-auto left-0 w-full z-10 bg-[#F8FBF1] border border-t-0 rounded-b-xl border-orange-300
               ${ props.customStyle?.options?.container ?? '' }
-              ${ props.gridConfig ? `grid ${props.gridConfig}` : '' }
+              ${optionsSchema.length > 0 && props.gridConfig 
+                ? `grid ${props.gridConfig}` 
+                : 'justify-center' 
+              }
             `}>
-              {SELECT_OPTIONS_SCHEMA_MAP[props.optionsSchema].map(( item ) => (
-                <button
-                key={item.value}
-                onClick={() => {
-                  props.onSelect(item.value as T);
-                  setShowOptions(false);
-                }}
+              { optionsSchema.length > 0 ? (
+                optionsSchema.map(( item ) => (
+                  <button
+                  key={item.value}
+                  onClick={() => {
+                    const value = item.value as T;
+
+                    if (isMultiple) {
+
+                      const alreadySelected = selectedValues.includes(value);
+                      const updatedValues = alreadySelected
+                        ? selectedValues.filter(v => v !== value)
+                        : [...selectedValues, value]
+                      ;
+
+                      props.onSelect(updatedValues as T[]);
+                    } else {
+                      props.onSelect(value);
+                      setShowOptions(false);
+                    }
+                  }}
+                  className={`
+                    w-full text-left text-sm text-orange-500 py-1.5 hover:bg-amber-100/30 cursor-pointer px-2              
+                    ${props.customStyle?.options?.button}
+                    ${selectedValues.includes(item.value as T) ? 'bg-amber-100/70' : ''}
+                    ${ props.gridConfig ? 'text-center! rounded-xl' : '' }
+                  `}
+                  >
+                    { item.label }
+                  </button>
+                ))
+              ) : (
+                <button            
                 className={`
-                  w-full text-left text-sm text-orange-500 py-1.5 hover:bg-amber-100/30 cursor-pointer px-2              
+                  text-center text-sm text-orange-500 py-1.5 px-2              
                   ${props.customStyle?.options?.button}
-                  ${item.value === props.value ? 'bg-amber-100/70' : ''}
-                  ${ props.gridConfig ? 'text-center! rounded-xl' : '' }
                 `}
                 >
-                  { item.label }
+                  Nenhum opção disponível
                 </button>
-              ))}
+              )}
             </div>
           )}
         </div>

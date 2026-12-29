@@ -5,17 +5,25 @@ import { Input } from '@frontend/components/input';
 import { Select } from '@frontend/components/select';
 import { Card } from '@frontend/components/card';
 import '@frontend/css/calendar.css';
-import { filterStudentAppointmentsHistory } from '@frontend/utils/filters/filterStudentAppointmentsHistory.util';
+import { filterStudentAppointmentsHistory, filterProfessorAppointmentsHistory } from '@frontend/utils/filters/filterUserAppointmentsHistory.filter.util';
 import NoContent from '@frontend/components/misc/NoContent';
-import { STUDENT_APPOINTMENTS_HISTORY_FILTER_MAP, STUDENT_APPOINTMENTS_HISTORY_FILTER_VALUE_MAP } from '@frontend/constants/maps/filters/studentAppointmentsHistory.map.filter';
+import { STUDENT_APPOINTMENTS_HISTORY_FILTER_MAP, STUDENT_APPOINTMENTS_HISTORY_FILTER_VALUE_MAP } from '@frontend/constants/maps/filters/userAppointmentHistory.map.filter';
 import { FaClipboardQuestion } from 'react-icons/fa6';
-import { filterProfessorAppointmentsHistory } from '@frontend/utils/filters/filterProfessorAppointmentsHistory.util';
-import { LOGGED_USER_DATA } from '@frontend/constants/mocks/loggedUserData.mock';
-import { PROFESSOR_APPOINTMENTS_HISTORY_FILTER_MAP, PROFESSOR_APPOINTMENTS_HISTORY_FILTER_VALUE_MAP } from '@frontend/constants/maps/filters/professorAppointmentsHistory.map.filter';
-import type { ProfessorAppointmentHistory, StudentAppointmentHistory } from '@shared/types/appointmentHistory.type';
-import { PROFESSOR_APPOINTMENTS_HISTORY } from '@frontend/constants/mocks/dto/professor/history.mock';
-import { STUDENT_APPOINTMENTS_HISTORY } from '@frontend/constants/mocks/dto/student/history.mock';
+import { PROFESSOR_APPOINTMENTS_HISTORY_FILTER_MAP, PROFESSOR_APPOINTMENTS_HISTORY_FILTER_VALUE_MAP } from '@frontend/constants/maps/filters/userAppointmentHistory.map.filter';
 import { noContentFound } from '@frontend/utils/misc/noContentFound.util';
+import { Navigate } from 'react-router-dom';
+import { useAuth } from '@frontend/hooks/useAuth.hook';
+import type { ProfessorAppointmentHistoryResponse as ProfessorAppointmentHistory, StudentAppointmentHistoryResponse as StudentAppointmentHistory } from '@shared/types/dtos/appointmentHistory.dto';
+import { useToast } from '@frontend/contexts/ToastContext';
+import { apiError } from '@frontend/utils/misc/apiError.util';
+import { HistoryService } from '@frontend/services/history.service';
+import { Modal } from '@frontend/components/modal';
+
+type ConfirmModals = 
+| 'CONFIRM_REMOVE'
+;
+
+type Modals = ConfirmModals;
 
 type FilterValue = {
   student   : typeof STUDENT_APPOINTMENTS_HISTORY_FILTER_MAP[number]['value'];
@@ -24,11 +32,23 @@ type FilterValue = {
 
 const History = ():React.JSX.Element => {
 
-  const role = LOGGED_USER_DATA.role === 'PROFESSOR' 
+  const { user } = useAuth();
+  if (!user) return <Navigate to={'/'}/>;
+
+  const role = user.role === 'PROFESSOR' 
    ? 'PROFESSOR'
    : 'STUDENT'
   ;
 
+  const { toast } = useToast();
+
+  const [modal, setModal] = useState<Modals | null>(null);
+
+  const [removeHistoryId, setRemoveHistoryId] = useState<number | null>(null);
+
+  const [refresh, setRefresh] = useState(0);
+
+  const [loading, setLoading] = useState<boolean>(false);
   const [searchValue, setSearchValue] = useState<string>('');
   const [filterValue, setFilterValue] = useState<FilterValue>({
     professor : 'none',
@@ -96,27 +116,66 @@ const History = ():React.JSX.Element => {
     },
   );
 
+  const handleRemoveAppointmentHistory = async(historyId: number): Promise<void> => {
+    try {
+      setLoading(true);
+      
+      const response = await HistoryService.removeAppointmentHistory(historyId);
+      
+      if (response.success) {
+        toast(response.message);
+        console.log(response.data);
+        
+        setModal(null);
+        setRefresh(prev => prev + 1);
+      }
+    } catch (error:unknown) {
+      toast(apiError(error), 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     (async() => {
-      try {
-        const [ response1, response2 ] = [
-          STUDENT_APPOINTMENTS_HISTORY,
-          PROFESSOR_APPOINTMENTS_HISTORY,
-        ];
 
-        setStudentAppointmentHistory(response1);
-        setProfessorAppointmentHistory(response2);
+      window.document.title = 'Histórico - Sistema de Agendamento Acadêmico Online';
+
+      try {
+        switch (user.role) {
+          case 'STUDENT':
+            const studentHistory = await HistoryService.getUserAppointmentsHistory<'STUDENT'>();
+            setStudentAppointmentHistory(studentHistory); break;
+          default: 
+            const professorHistory = await HistoryService.getUserAppointmentsHistory<'PROFESSOR'>();
+            setProfessorAppointmentHistory(professorHistory); break;
+        }
       } catch (error:unknown) {
-        if (error instanceof Error) console.error(error.message);
-      }
+        toast(apiError(error), 'error');
+      } 
     })();
-  },[]);
+  },[refresh]);
 
   return (
     <Layout 
     selectedTab='HISTORY'
-    from={LOGGED_USER_DATA.role}
+    from={user.role}
     >
+      <Modal.ConfirmAction
+        title='Confirmar ação'
+        message='Tem certeza em apagar esse registro de atendimento do histórico ?'
+        loading={loading}
+        visible={modal === 'CONFIRM_REMOVE'}
+        onAccept={() => {
+          if (!removeHistoryId) return;
+          handleRemoveAppointmentHistory(removeHistoryId);
+        }}
+        onCloseRequest={() => {
+          setRemoveHistoryId(null);
+          setModal(null);
+        }}
+      />
+
       <div className={`grid gap-x-3 h-full min-h-0 grid-cols-1 mx-15`}>
         <div className='grid gap-y-3 grid-rows-1 min-h-0'>
           <div className='flex flex-col gap-3 py-2 px-10 h-full min-h-0 border border-cyan-400 rounded-lg bg-cyan-100/20'>
@@ -131,7 +190,7 @@ const History = ():React.JSX.Element => {
                 onClear={() => setSearchValue('')}
                 placeholder={labelsByRoleMap[role].searchBarMessage}
                 value={searchValue}
-                customStyle={{ input: 'flex-4' }}
+                customStyle={{ input: 'flex-1' }}
               />
 
               <Select.Default
@@ -148,7 +207,13 @@ const History = ():React.JSX.Element => {
                 <div className='grid gap-2 auto-rows-min grid-cols-1 md:grid-cols-2'>
                   { filteredAppointmentHistoryByRole[role].map(( history ) => (
                     <Card.History
-                      key={ history.id }
+                      onClick={{
+                        remove: (historyId) => {
+                          setModal('CONFIRM_REMOVE');
+                          setRemoveHistoryId(historyId);
+                        }
+                      }}
+                      key={ history.historyId }
                       { ...history  }
                     />
                   ))}

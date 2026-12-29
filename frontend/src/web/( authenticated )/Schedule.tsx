@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react'
 import Layout from './Layout'
-import { FaArrowCircleLeft, FaExclamation, FaFilter } from 'react-icons/fa';
+import { FaArrowCircleLeft, FaCalendarCheck, FaExclamation, FaFilter } from 'react-icons/fa';
 import { Input } from '@frontend/components/input';
 import { Select } from '@frontend/components/select';
 import { Card } from '@frontend/components/card';
 import '@frontend/css/calendar.css';
 import { Button } from '@frontend/components/button';
 import { useForm } from 'react-hook-form';
-import { appointmentSolicitationSchema, type AppointmentSolicitationFormData } from '@frontend/schemas/appointmentSolicitation.schema';
+import { appointmentSolicitationSchema, type AppointmentSolicitationFormData } from '@shared/schemas/appointmentSolicitation.schema';
 import { zodResolver } from '@hookform/resolvers/zod';
 import Warning from '@frontend/components/misc/Warning';
 import { formatMergeDateWithTime } from '@frontend/utils/formats/formatMergeDateWithTime.util';
@@ -15,14 +15,19 @@ import { filterToScheduleProfessors } from '@frontend/utils/filters/filterToSche
 import NoContent from '@frontend/components/misc/NoContent';
 import { FaClipboardQuestion, FaPersonCircleQuestion } from 'react-icons/fa6';
 import { TO_SCHEDULE_PROFESSORS_FILTER_MAP, TO_SCHEDULE_PROFESSORS_FILTER_VALUE_MAP } from '@frontend/constants/maps/filters/toScheduleProfessors.map.filter';
-import { getAvailableSlots, TO_SCHEDULE_PROFESSORS } from '@frontend/constants/mocks/dto/professor/toScheduleProfessors.mock';
-import type { ToScheduleProfessors } from '@shared/types/toScheduleProfessors.type';
-import { DAYS } from '@frontend/constants/days.const';
+import type { AvailableProfessorToScheduleResponse as AvailableProfessorToSchedule } from '@shared/types/dtos/availableProfessorToSchedule';
 import { noContentFound } from '@frontend/utils/misc/noContentFound.util';
-import { unknown } from 'zod';
 import { useToast } from '@frontend/contexts/ToastContext';
+import { apiError } from '@frontend/utils/misc/apiError.util';
+import { ScheduleService } from '@frontend/services/schedule.service';
+import { DAYS_BY_INDEX_MAP } from '@shared/utils/days.map';
+import { useAuth } from '@frontend/hooks/useAuth.hook';
+import { Navigate } from 'react-router-dom';
 
-const Schedule = ():React.JSX.Element => {
+const Schedule = (): React.JSX.Element => {
+
+  const { user } = useAuth();
+  if (!user) return <Navigate to={'/'}/>
 
   const {
     handleSubmit,
@@ -34,6 +39,8 @@ const Schedule = ():React.JSX.Element => {
   } = useForm<AppointmentSolicitationFormData>({
     resolver: zodResolver(appointmentSolicitationSchema),
     defaultValues: {
+      professorId     : undefined,
+      studentId       : undefined,
       appointmentDate : '',
       professorName   : '',
       reason          : '',
@@ -48,22 +55,32 @@ const Schedule = ():React.JSX.Element => {
 
   const [showToScheduleForm, setShowToScheduleForm] = useState<boolean>(false);
 
-  const [selectedProfessorData, setSelectedProfessorData] = useState<ToScheduleProfessors | null>(null);
-  const [toScheduleProfessors, setToScheduleProfessors] = useState<ToScheduleProfessors[]>([]);
-  const [availableSlots, setAvailableSlots] = useState<string[]>([]);
+  const [selectedProfessorData, setSelectedProfessorData] = useState<AvailableProfessorToSchedule | null>(null);
+  const [professorAvailabilitySlots, setProfessorAvailabilitySlots] = useState<string[]>([]);
+  const [toScheduleProfessors, setToScheduleProfessors] = useState<AvailableProfessorToSchedule[]>([]);
   const appointmentDate = watch('appointmentDate');
 
   const handleAppointmentSolicitation = async(data: AppointmentSolicitationFormData): Promise<void> => {
     try {
       const appointmentDateTime: string = formatMergeDateWithTime(data.appointmentDate, data.hour);
       
-      toast('Solicitação enviada com sucesso!');
+      console.log(appointmentDateTime);
 
-      reset();
-      setShowToScheduleForm(false);
-      console.log(data, appointmentDateTime);
+      const response = await ScheduleService.makeAppointmentSolicitation({
+        professorId : data.professorId,
+        dateTime    : appointmentDateTime,
+        reason      : data.reason,
+      });
+
+      if (response.success) {
+        toast(response.message);
+
+        reset();
+        setShowToScheduleForm(false);
+        console.log(response.data);
+      }
     } catch (error:unknown) {
-
+      toast(apiError(error), 'error');
     }
   };
 
@@ -78,21 +95,6 @@ const Schedule = ():React.JSX.Element => {
     register('professorName');
   }, [register]);
 
-  useEffect(() => {
-    if (!selectedProfessorData || !watch('appointmentDate')) {
-      setAvailableSlots([]);
-      return;
-    }
-
-    const result = getAvailableSlots({
-      professorId: selectedProfessorData.id,
-      date: watch('appointmentDate'),
-    });
-
-    setAvailableSlots(result.slots);
-
-  }, [selectedProfessorData, appointmentDate]);
-
   const noContent = noContentFound(
     'Nenhum professor disponível para agendamento no momento!',
     TO_SCHEDULE_PROFESSORS_FILTER_VALUE_MAP[filterValue as keyof typeof TO_SCHEDULE_PROFESSORS_FILTER_VALUE_MAP],
@@ -105,17 +107,42 @@ const Schedule = ():React.JSX.Element => {
   );
 
   useEffect(() => {
-    const getData = async():Promise<void> => {
+    if (!selectedProfessorData || !appointmentDate) {
+      setProfessorAvailabilitySlots([]);
+      return;
+    }
+
+    (async () => {
       try {
-        const response = TO_SCHEDULE_PROFESSORS;
+        const slots = await ScheduleService.getProfessorAvailableSlotsToSchedule(
+          selectedProfessorData.id,
+          new Date(appointmentDate),
+        );
 
-        setToScheduleProfessors(response);
+        setProfessorAvailabilitySlots(slots);
+
       } catch (error:unknown) {
-        if (error instanceof Error) console.error(error.message);
+        toast(apiError(error), 'error');
       }
-    };
+    })();
 
-    getData();
+  }, [selectedProfessorData, appointmentDate]);
+
+  useEffect(() => {
+
+    window.document.title = 'Agendar - Sistema de Agendamento Acadêmico Online';
+
+    (async():Promise<void> => {
+      try {
+        const [ availableProfessors ] = await Promise.all([
+          ScheduleService.getAvailableProfessorsToSchedule(),
+        ]);
+
+        setToScheduleProfessors(availableProfessors);
+      } catch (error:unknown) {
+        toast(apiError(error), 'error');
+      }
+    })();
   }, []);
 
   return (
@@ -132,7 +159,8 @@ const Schedule = ():React.JSX.Element => {
       `}>
         <div className='grid gap-y-3 grid-rows-1 min-h-0'>
           <div className='flex flex-col gap-3 py-2 px-10 h-full min-h-0 border border-cyan-400 rounded-lg bg-cyan-100/20'>
-            <h3 className='self-center font-semibold text-lg text-cyan-500'>
+            <h3 className='flex items-center gap-1.5 self-center font-semibold text-lg text-cyan-500'>
+              <FaCalendarCheck />
               Agendamento
             </h3>
 
@@ -165,6 +193,8 @@ const Schedule = ():React.JSX.Element => {
                       setShowToScheduleForm(true);
                       setSelectedProfessorData(professor);
                       setValue('professorName', professor.name);
+                      setValue('professorId', professor.id);
+                      setValue('studentId', user.id);
                     }}}
                   />
                 ))
@@ -218,15 +248,9 @@ const Schedule = ():React.JSX.Element => {
                   disabledDate={(date) => {
                     if (!selectedProfessorData) return true;
 
-                    const day = DAYS[date.getDay()];
+                    const day = DAYS_BY_INDEX_MAP[date.getDay()];
 
-                    const dayAvailability = selectedProfessorData.availability.filter(
-                      (a) => a.dayOfWeek === day
-                    );
-
-                    if (dayAvailability.length === 0) return true;
-
-                    return false;
+                    return !selectedProfessorData.availableDays.includes(day);
                   }}
                 />
 
@@ -246,8 +270,8 @@ const Schedule = ():React.JSX.Element => {
                         </p>
 
                         <div className='flex flex-wrap gap-2 mt-2'>
-                          {availableSlots.length > 0 ? (
-                            availableSlots.map((hour) => (
+                          {professorAvailabilitySlots.length > 0 ? (
+                            professorAvailabilitySlots.map((hour) => (
                               <Button.Default
                                 key={hour}
                                 label={hour}
@@ -287,7 +311,7 @@ const Schedule = ():React.JSX.Element => {
                     disabled={Object.keys(errors).length > 0}
                     onClick={handleSubmit(handleAppointmentSolicitation)}
                     Icon={() => <FaExclamation />}
-                    customStyle={{ button: 'py-1.5! font-semibold' }}
+                    customStyle={{ button: 'py-1.5! w-full font-semibold' }}
                   />
                 </div>
               </div>

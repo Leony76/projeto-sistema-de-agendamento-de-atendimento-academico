@@ -13,26 +13,20 @@ import type { UserRole } from '@shared/types/userRole.type';
 import { PiStudentBold } from 'react-icons/pi';
 import { USERS_LIST_BY_ROLE_FILTER_REVERSE_TYPE_VALUE_MAP, USERS_LIST_BY_ROLE_FILTER_TYPE_VALUE_MAP } from '@frontend/constants/maps/filters/usersListByRole.map.filter';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { filterRegisteredStudents } from '@frontend/utils/filters/filterRegisteredStudents.util';
+import { filterRegisteredStudents, filterRegisteredManagers, filterRegisteredProfessors } from '@frontend/utils/filters/filterRegisteredUser.filter.util';
 import { REGISTERED_MANAGERS_FILTER_VALUE_MAP, REGISTERED_PROFESSORS_FILTER_VALUE_MAP, REGISTERED_STUDENTS_FILTER_VALUE_MAP, type REGISTERED_MANAGERS_FILTER_MAP, type REGISTERED_PROFESSORS_FILTER_MAP, type REGISTERED_STUDENTS_FILTER_MAP } from '@frontend/constants/maps/filters/registeredUsers.map.filter';
-import { filterRegisteredProfessors } from '@frontend/utils/filters/filterRegisteredProfessors.util';
-import { filterRegisteredManagers } from '@frontend/utils/filters/filterRegisteredManagers.util';
 import { USER_ROLES } from '@frontend/constants/maps/userRoles.map';
 import { Form } from '@frontend/components/form';
 import { Section } from '@frontend/components/section';
-import type { Reports } from '@shared/types/reports.type';
 import type { ManagerGeneralActions } from '@shared/types/managerGeneralActions.type';
 import HomeBrief from '@frontend/components/misc/HomeBrief';
 import { noContentFound } from '@frontend/utils/misc/noContentFound.util';
-import { SYSTEM_GENERAL_METRICS } from '@frontend/constants/mocks/dto/manager/systemGeneralMetrics.mock';
-import type { SystemGeneralMetrics } from '@shared/types/systemGeneralMetrics.type';
-import type { RegisteredManager, RegisteredProfessor, RegisteredStudent } from '@shared/types/registeredUsers.type';
-import { REGISTERED_PROFESSORS } from '@frontend/constants/mocks/dto/manager/registeredProfessor.mock';
-import { REGISTERED_STUDENTS } from '@frontend/constants/mocks/dto/manager/registeredStudents.mock';
-import { REGISTERED_MANAGERS } from '@frontend/constants/mocks/dto/manager/registeredManagers.mock';
-import { ROOMS_DETAILS } from '@frontend/constants/mocks/dto/manager/rooms.mock';
-import type { Room } from '@shared/types/room.type';
-import { SYSTEM_REPORTS } from '@frontend/constants/mocks/dto/manager/systemReports.mock';
+import { useToast } from '@frontend/contexts/ToastContext';
+import { apiError } from '@frontend/utils/misc/apiError.util';
+import type { ActiveStudentsToManagerList, ActiveManagersToManagerList, ActiveProfessorsToManagerList, ActiveManagersToManagerListResponse, ActiveProfessorsToManagerListResponse, ActiveStudentsToManagerListResponse } from '@shared/types/dtos/managerUsersList.dto';
+import type { ManagerHomeBriefInfosResponse as ManagerHomeBriefInfos } from '@shared/types/dtos/userHomeBriefInfos.dto';
+import { UserService } from '@frontend/services/user.service';
+import type { SelectOptionsSchema } from '@shared/types/selectOptionsSchema.type';
 
 type FilterValue = {
   student   : typeof REGISTERED_STUDENTS_FILTER_MAP[number]['value'];
@@ -41,11 +35,12 @@ type FilterValue = {
 };
 
 const Manager = (): React.JSX.Element => {
-    
+  
+  const { toast } = useToast();
+
   const navigate = useNavigate();
   const location = useLocation();
 
-  
   const [searchValue, setSearchValue] = useState<string>('');
   
   const [filterValue, setFilterValue] = useState<FilterValue>({
@@ -54,46 +49,51 @@ const Manager = (): React.JSX.Element => {
     manager   : 'none',
   });
   
-  const [systemReports, setSystemReports] = useState<Reports | null>(null);
+  const [refreshData, setRefreshData] = useState(0);
 
-  const [ systemGeneralMetrics, setSystemGeneralMetrics ] = useState<SystemGeneralMetrics['count'] | null>(null);
+  const [ systemGeneralMetrics, setSystemGeneralMetrics ] = useState<ManagerHomeBriefInfos | null>(null);
 
-  const [ registeredProfessors, setRegisteredProfessors ] = useState<RegisteredProfessor[]>([]);
-  const [ registeredStudents,   setRegisteredStudents ] = useState<RegisteredStudent[]>([]);
-  const [ registeredManagers,   setRegisteredManagers ] = useState<RegisteredManager[]>([]);
+  const [ activeProfessors, setActiveProfessors ] = useState<ActiveProfessorsToManagerList[]>([]);
+  const [ activeStudents,   setActiveStudents ] = useState<ActiveStudentsToManagerList[]>([]);
+  const [ activeManagers,   setActiveManagers ] = useState<ActiveManagersToManagerList[]>([]);
 
-  const [rooms, setRooms] = useState<Room[]>([]);
   
   const [dateSelected, setDateSelected] = useState<Date | null>(new Date());
   const [generalActions, setGeneralActions] = useState<ManagerGeneralActions | null>(null);
   const [userRoleList, setUserRoleList] = useState<UserRole>('STUDENT');
 
   const BRIEF_RENDER = [
-    { icon: <GrSchedule className='text-cyan-500' size={24}/>          , label: 'Agendamentos' , value: systemGeneralMetrics?.appointments ?? '?'  },
-    { icon: <FaRegClock className='text-cyan-500' size={28}/>          , label: 'Solicitações' , value: systemGeneralMetrics?.solicitations ?? '?' },
-    { icon: <PiStudentBold className='text-cyan-500' size={28}/>       , label: 'Alunos'       , value: systemGeneralMetrics?.student ?? '?'       },
-    { icon: <FaChalkboardTeacher className='text-cyan-500' size={28}/> , label: 'Professores'  , value: systemGeneralMetrics?.professors ?? '?'    },
+    { icon: <GrSchedule className='text-cyan-500' size={24}/>          , label: 'Agendamentos' , value: systemGeneralMetrics?.appointments ?? '0'  },
+    { icon: <FaRegClock className='text-cyan-500' size={28}/>          , label: 'Solicitações' , value: systemGeneralMetrics?.solicitations ?? '0' },
+    { icon: <PiStudentBold className='text-cyan-500' size={28}/>       , label: 'Alunos'       , value: systemGeneralMetrics?.students ?? '0'       },
+    { icon: <FaChalkboardTeacher className='text-cyan-500' size={28}/> , label: 'Professores'  , value: systemGeneralMetrics?.professors ?? '0'    },
   ];
 
   const filteredUsersListDataByRoleMap = {
     STUDENT: filterRegisteredStudents(
-      registeredStudents,
+      activeStudents,
       searchValue,
       filterValue.student,
     ).map((rest) => ({ ...rest, from: 'STUDENT' as const })),
+
     PROFESSOR: filterRegisteredProfessors(
-      registeredProfessors,
+      activeProfessors,
       searchValue,
       filterValue.professor,
     ).map((rest) => ({ ...rest, from: 'PROFESSOR' as const })),
+
     MANAGER: filterRegisteredManagers(
-      registeredManagers,
+      activeManagers,
       searchValue,
       filterValue.manager,
     ).map((rest) => ({ ...rest, from: 'MANAGER' as const })),
-  }; 
+  } as const; 
 
-  const filtersByRoleMap = {
+  const filtersByRoleMap: Record<UserRole, {
+    schema : SelectOptionsSchema,
+    value  : string,
+    setter : (value: string) => void,
+  }> = {
     STUDENT: {
       schema  : 'REGISTERED_STUDENTS_FILTER',
       value   : filterValue.student,
@@ -101,6 +101,7 @@ const Manager = (): React.JSX.Element => {
         prev => ({ ...prev, student: value
       })),
     },
+
     PROFESSOR: {
       schema : 'REGISTERED_PROFESSORS_FILTER',
       value  : filterValue.professor,
@@ -108,6 +109,7 @@ const Manager = (): React.JSX.Element => {
         prev => ({ ...prev, professor: value
       })),
     },
+
     MANAGER: {
       schema : 'REGISTERED_MANAGERS_FILTER',
       value  : filterValue.manager,
@@ -115,7 +117,7 @@ const Manager = (): React.JSX.Element => {
         prev => ({ ...prev, manager: value
       })),
     }
-  } as const;
+  };
 
   const userNotFoundByFilterByRoleMap = {
     STUDENT   : REGISTERED_STUDENTS_FILTER_VALUE_MAP[filterValue.student],
@@ -130,7 +132,7 @@ const Manager = (): React.JSX.Element => {
   };
 
   const noContent = noContentFound(
-    `Nenhum ${USER_ROLES[userRoleList]} cadastrado(a) no momento!`,
+    `Nenhum ${USER_ROLES[userRoleList].toLocaleLowerCase()} cadastrado(a) no momento!`,
     userNotFoundByFilterByRoleMap[userRoleList],
     searchValue,
     filterValue && (
@@ -144,7 +146,6 @@ const Manager = (): React.JSX.Element => {
     },
   );
   
-
   useEffect(() => {
     if (location.pathname === '/home') {
       setGeneralActions(null);
@@ -154,26 +155,28 @@ const Manager = (): React.JSX.Element => {
   useEffect(() => {
     (async() => {
       try {
-        const [ response1, response2, response3, response4, response5, response6 ] = [
-          SYSTEM_GENERAL_METRICS,
-          REGISTERED_STUDENTS,
-          REGISTERED_PROFESSORS,
-          REGISTERED_MANAGERS,
-          ROOMS_DETAILS,
-          SYSTEM_REPORTS,
-        ]; 
+        switch (userRoleList) {
+          case 'STUDENT':
+            const students: ActiveStudentsToManagerListResponse[] = await UserService.getActiveUsersToManagerList('student');
+            setActiveStudents(students); break;
+          case 'PROFESSOR':
+            const professors: ActiveProfessorsToManagerListResponse[] = await UserService.getActiveUsersToManagerList('professor');
+            setActiveProfessors(professors); break;
+          case 'MANAGER':
+            const managers: ActiveManagersToManagerListResponse[] = await UserService.getActiveUsersToManagerList('manager');
+            setActiveManagers(managers); break;
+          default: 
+            throw new Error('Permissão de usuário inválido');
+        }
 
-        setSystemGeneralMetrics(response1);
-        setRegisteredProfessors(response3);
-        setRegisteredStudents(response2);
-        setRegisteredManagers(response4);
-        setSystemReports(response6);
-        setRooms(response5);
+        const managerBriefInfos  = await UserService.getUserHomeBriefInfos<'MANAGER'>();
+
+        setSystemGeneralMetrics(managerBriefInfos);
       } catch (error:unknown) {
-        if (error instanceof Error) console.error(error.message);
-      } 
+        toast(apiError(error), 'error');
+      }
     })();
-  },[]);
+  }, [userRoleList, refreshData]);
 
   return (
     <Layout 
@@ -192,7 +195,7 @@ const Manager = (): React.JSX.Element => {
                 label={item.label}
                 value={item.value}
               />  
-            )) }
+            ))}
           </div>
 
           <div className='flex flex-col gap-3 py-2 px-10 h-full min-h-0 border border-cyan-400 rounded-lg bg-cyan-100/20'>
@@ -218,13 +221,13 @@ const Manager = (): React.JSX.Element => {
                 onClear={() => setSearchValue('')}
                 placeholder={searchInputPlaceholder[userRoleList]}
                 value={searchValue}
-                customStyle={{ input: 'flex-4' }}
+                customStyle={{ input: 'flex-1' }}
               />
 
               <Select.Default
                 Icon={() => <FaFilter size={13}/>}
                 placeholder='Filtro'
-                customStyle={{ container: 'flex-[1.3]', options: { button: 'text-xs' } }}
+                customStyle={{ container: '', options: { button: 'text-xs' } }}
                 optionsSchema={filtersByRoleMap[userRoleList].schema}
                 value={filtersByRoleMap[userRoleList].value}
                 onSelect={(value) => filtersByRoleMap[userRoleList].setter(value as any)}
@@ -235,11 +238,14 @@ const Manager = (): React.JSX.Element => {
               { filteredUsersListDataByRoleMap[userRoleList].length > 0 ? (
                 filteredUsersListDataByRoleMap[userRoleList].map(( user ) => (
                   <Card.UserGeneralInfo
-                    key={user.id}
+                    key={ user.id }
                     { ...user }
-                    onClick={() => {
-                      navigate(`/home/student/${user.id}`);
-                      setGeneralActions('USER_DETAILS');
+                    onClick={{
+                      exclude     : () => setRefreshData(prev => prev + 1),
+                      userDetails : () => {
+                        navigate(`/home/${user.from.toLowerCase()}/${user.id}`);
+                        setGeneralActions('USER_DETAILS');
+                      },
                     }}
                   />
                 )) 
@@ -255,30 +261,32 @@ const Manager = (): React.JSX.Element => {
         
         <div className={`
           grid gap-y-3 min-h-0
-          ${ (generalActions) ? 'grid-rows-1' : 'grid-rows-[300px_140px]' }
+          ${ (generalActions) ? 'grid-rows-1' : 'grid-rows-[300px_1fr]' }
         `}>
           { generalActions === 'USER_DETAILS' ? (
             <Outlet />
           ) : generalActions === 'NEW_USER' ? (
             <Form.NewUser
               onBack={() => setGeneralActions(null)}
+              refreshUsers={() => setRefreshData(prev => prev + 1)}
             />
           ) : generalActions === 'REPORTS' ? (
             <Section.ManagerReports
-              {...systemReports!}
               onBack={() => setGeneralActions(null)}
             />
           ) : generalActions === 'DELETE_USERS' ? (
             <Section.DeleteUsers
               filteredUsersListDataByRoleMap={filteredUsersListDataByRoleMap[userRoleList]}
               userRoleList={userRoleList}
-              onBack={() => setGeneralActions(null)}
+              onBack={() => {
+                setGeneralActions(null)
+                setRefreshData(prev => prev + 1);
+              }}
             />            
           ) : (
             <>
               { generalActions === 'ROOMS' ? (     
                 <Section.RoomsDetails
-                  rooms={rooms}
                   onBack={() => setGeneralActions(null)}
                 />         
               ) : (

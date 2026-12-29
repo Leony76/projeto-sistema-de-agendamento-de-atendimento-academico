@@ -14,8 +14,9 @@
     "target": "ES2023",
     "esModuleInterop": true,
     "ignoreDeprecations": "6.0",
+    
 
-    "types": [],
+     "types": ["node", "jest"],
     // For nodejs:
     // "lib": ["esnext"],
     // "types": ["node"],
@@ -36,7 +37,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
-    "noPropertyAccessFromIndexSignature": true,
+    "noPropertyAccessFromIndexSignature": false,
 
     // Recommended Options
     "strict": true,

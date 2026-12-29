@@ -1,0 +1,87 @@
+services:
+  database:
+    image: postgres:17-alpine
+    container_name: academic-database
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: academic_appointments_schedule_system
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 1234
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d academic_appointments_schedule_system"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+
+    container_name: academic-appointments-schedule-system-backend
+    restart: unless-stopped
+
+    env_file:
+      - ./backend/.env
+
+    environment:
+      DATABASE_URL: postgresql://postgres:1234@database:5432/academic_appointments_schedule_system?schema=public
+      FRONTEND_BASE_URL: http://localhost:5173
+
+    ports:
+      - "3333:3333"
+
+    volumes:
+      - ./backend:/app/backend
+      - ./shared:/app/shared
+      - ./package.json:/app/package.json
+      - backend_node_modules:/app/backend/node_modules
+
+    depends_on:
+      database:
+        condition: service_healthy
+
+    command: >
+      sh -c "
+        npx prisma generate &&
+        npx prisma migrate deploy &&
+        npx prisma db seed &&
+        npm run dev
+      "
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+
+    container_name: academic-appointments-schedule-system-frontend
+    restart: unless-stopped
+
+    env_file:
+      - ./frontend/.env
+
+    ports:
+      - "5173:5173"
+
+    volumes:
+      - ./frontend:/app/frontend
+      - ./shared:/app/shared
+      - ./package.json:/app/package.json
+      - frontend_node_modules:/app/frontend/node_modules
+
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  backend_node_modules:
+  frontend_node_modules:
+  shared_node_modules:

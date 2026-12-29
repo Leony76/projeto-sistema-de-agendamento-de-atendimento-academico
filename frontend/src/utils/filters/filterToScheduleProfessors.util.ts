@@ -1,106 +1,69 @@
-import { AVAILABLE_DAYS_MAP } from "@frontend/constants/maps/days.map";
+import { AVAILABLE_DAYS_MAP } from "@shared/utils/days.map";
 import type { TO_SCHEDULE_PROFESSORS_FILTER_MAP } from "@frontend/constants/maps/filters/toScheduleProfessors.map.filter";
-import type { ToScheduleProfessors } from "@shared/types/toScheduleProfessors.type";
+import type { AvailableProfessorToScheduleResponse } from "@shared/types/dtos/availableProfessorToSchedule";
+import { createFilter } from "./createFilter.util";
+import { formatDate } from "../formats/formatDate.util";
+import { formatTime } from "../formats/formatTime.util";
 
 export const filterToScheduleProfessors = (
-  professorsData : ToScheduleProfessors[],
-  searchValue    : string,
-  filterValue    : typeof TO_SCHEDULE_PROFESSORS_FILTER_MAP[number]['value'],
-): ToScheduleProfessors[] => {
+  professorsData: AvailableProfessorToScheduleResponse[],
+  searchValue: string,
+  filterValue: typeof TO_SCHEDULE_PROFESSORS_FILTER_MAP[number]['value'],
+): AvailableProfessorToScheduleResponse[] => {
 
-  return professorsData.filter((professor) => {
-    const search = searchValue.toLowerCase();
+  return createFilter(
+    professorsData,
+    searchValue,
+    filterValue,
+    {
+      searchFields: [
+        (professor) => professor.name,
+        (professor) => professor.email,
+        (professor) => professor.id.toString(),
+        (professor) => formatDate(professor.registeredAt),
+        (professor) => formatTime(professor.registeredAt),
+        (professor) => professor.disciplines.join(', '),
+        (professor) => professor.availableDays
+          .map((day) => AVAILABLE_DAYS_MAP[day])
+          .join(', ')
+        ,
+      ],
 
-    const daysPT = professor.availability.map((a) =>
-      AVAILABLE_DAYS_MAP[a.dayOfWeek].toLowerCase()
-    );
+      filters: {
+        includesMonday: (professor) =>
+          professor.availableDays.includes('MONDAY'),
 
-    const hours = professor.availability.map((a) => {
-      const start = `${Math.floor(a.startHour / 60)
-        .toString()
-        .padStart(2, '0')}:${(a.startHour % 60)
-        .toString()
-        .padStart(2, '0')}`
-      ;
+        includesTuesday: (professor) =>
+          professor.availableDays.includes('TUESDAY'),
 
-      const end = `${Math.floor(a.endHour / 60)
-        .toString()
-        .padStart(2, '0')}:${(a.endHour % 60)
-        .toString()
-        .padStart(2, '0')}`
-      ;
+        includesWednesday: (professor) =>
+          professor.availableDays.includes('WEDNESDAY'),
 
-      return `${start} - ${end}`;
-    });
+        includesThursday: (professor) =>
+          professor.availableDays.includes('THURSDAY'),
 
-    const matchesSearch =
-      professor.name.toLowerCase().includes(search) ||
-      professor.disciplines.some((d) =>
-        d.toLowerCase().includes(search)
-      ) ||
-      daysPT.some((day) => day.includes(search)) ||
-      hours.some((hour) => hour.includes(search));
+        includesFriday: (professor) =>
+          professor.availableDays.includes('FRIDAY'),
 
-    if (!filterValue) return matchesSearch;
+        includesSaturday: (professor) =>
+          professor.availableDays.includes('SATURDAY'),
+      },
 
-    switch (filterValue) {
-      case 'includesMonday':
-        return (
-          matchesSearch &&
-          professor.availability.some((a) => a.dayOfWeek === 'MONDAY')
-        );
+      sorts: {
+        AZProfessorName: (a, b) =>
+          a.name.localeCompare(b.name),
 
-      case 'includesTuesday':
-        return (
-          matchesSearch &&
-          professor.availability.some((a) => a.dayOfWeek === 'TUESDAY')
-        );
+        ZAProfessorName: (a, b) =>
+          b.name.localeCompare(a.name),
 
-      case 'includesWednesday':
-        return (
-          matchesSearch &&
-          professor.availability.some((a) => a.dayOfWeek === 'WEDNESDAY')
-        );
+        AZDisciplines: (a, b) =>
+          a.disciplines.join(',')
+            .localeCompare(b.disciplines.join(',')),
 
-      case 'includesThursday':
-        return (
-          matchesSearch &&
-          professor.availability.some((a) => a.dayOfWeek === 'THURSDAY')
-        );
-
-      case 'includesFriday':
-        return (
-          matchesSearch &&
-          professor.availability.some((a) => a.dayOfWeek === 'FRIDAY')
-        );
-
-      case 'includesSaturday':
-        return (
-          matchesSearch &&
-          professor.availability.some((a) => a.dayOfWeek === 'SATURDAY')
-        );
-
-      default:
-        return matchesSearch;
-    }
-  }).sort((a, b) => {
-    if (!filterValue) return 0;
-
-    switch (filterValue) {
-      case 'AZProfessorName':
-        return a.name.localeCompare(b.name);
-
-      case 'ZAProfessorName':
-        return b.name.localeCompare(a.name);
-
-      case 'AZDisciplines':
-        return a.disciplines.join(',').localeCompare(b.disciplines.join(','));
-
-      case 'ZADisciplines':
-        return b.disciplines.join(',').localeCompare(a.disciplines.join(','));
-
-      default:
-        return 0;
-    }
-  });
+        ZADisciplines: (a, b) =>
+          b.disciplines.join(',')
+            .localeCompare(a.disciplines.join(',')),
+      },
+    },
+  );
 };

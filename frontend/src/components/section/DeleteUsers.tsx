@@ -1,7 +1,6 @@
 import React, { useState } from 'react'
 import { FaArrowCircleLeft, FaTrashAlt } from 'react-icons/fa';
 import { Input } from '../input';
-import type { RegisteredManager, RegisteredProfessor, RegisteredStudent } from '@frontend/types/registeredUsers.type';
 import { USER_ROLES } from '@frontend/constants/maps/userRoles.map';
 import { FaUserXmark } from 'react-icons/fa6';
 import ExpansibleImage from '../misc/ExpansibleImage';
@@ -10,19 +9,32 @@ import type { UserRole } from '@shared/types/userRole.type';
 import { Button } from '../button';
 import { useToast } from '@frontend/contexts/ToastContext';
 import { Modal } from '../modal';
+import type { ActiveManagersToManagerList, ActiveProfessorsToManagerList, ActiveStudentsToManagerList } from '@shared/types/dtos/managerUsersList.dto';
+import { apiError } from '@frontend/utils/misc/apiError.util';
+import { UserService } from '@frontend/services/user.service';
+import { useAuth } from '@frontend/hooks/useAuth.hook';
+import { Navigate } from 'react-router-dom';
 
 type Props = {
   onBack   : () => void;
-  filteredUsersListDataByRoleMap : (RegisteredStudent | RegisteredManager | RegisteredProfessor)[];
+  filteredUsersListDataByRoleMap : (ActiveManagersToManagerList | ActiveStudentsToManagerList | ActiveProfessorsToManagerList)[];
   userRoleList : UserRole;
 };
 
 const DeleteUsers = (props:Props): React.JSX.Element => {
 
+  const { user } = useAuth();
+  
+  if (!user) return <Navigate to='/'/>
+
   const { toast } = useToast();
+
+  const loggedUserId = user.id; 
+
   const [modal, setModal] = useState<'REMOVE_USERS' | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [excludeUserSearchValue, setExcludeUserSearchValue] = useState<string>('');
-  const [usersToDelete, setUsersToDelete] = useState<(RegisteredStudent | RegisteredManager | RegisteredProfessor)[]>([]);
+  const [usersToDelete, setUsersToDelete] = useState<number[]>([]);
   
   const filteredUsersToDelete = props.filteredUsersListDataByRoleMap.filter((user) => {
     const search = excludeUserSearchValue.toLowerCase();
@@ -33,39 +45,51 @@ const DeleteUsers = (props:Props): React.JSX.Element => {
     return searchByName || searchById;
   });
 
-  const handleDeleteUsers = async(): Promise<void> => {
-    toast('Usuários deletados com sucesso!');
-    setModal(null);
-    props.onBack();
+  const usersAvailableToDelete = filteredUsersToDelete.filter(
+    (user) => user.id !== loggedUserId
+  );
+
+  const handleExcludeUsers = async(ids: number[]): Promise<void> => {
+    if (isLoading) return;
+    setIsLoading(true);
+
+    try {
+      const response = await UserService.excludeUsers(ids);
+
+      if (response.success) {
+        toast(response.message);
+
+        setModal(null);
+        props.onBack();
+      }
+    } catch (error:unknown) {
+      toast(apiError(error), 'error');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleAddNewUserToDelete = (id:number) => {
-    if (!id) return;
-
+  const handleAddNewUserToDelete = (id: number) => {
     setUsersToDelete((prev) => {
-      const alreadySelected = prev.some((user) => user.id === id);
+
+      const alreadySelected = prev.includes(id);
 
       if (alreadySelected) {
-        return prev.filter((user) => user.id !== id);
+        return prev.filter((userId) => userId !== id);
       }
 
-      const userToAdd = props.filteredUsersListDataByRoleMap.find(
-        (user) => user.id === id
-      );
-
-      if (!userToAdd) return prev;
-
-      return [...prev, userToAdd];
+      return [...prev, id];
     });
   };
 
   return (
     <>
       <Modal.ConfirmAction
-        title='Deletar usuário(s)'
-        message='Tem certeza em remover esse(s) usuário(s)?'
+        title='Excluir usuário(s)'
+        message='Tem certeza em excluir esse(s) usuário(s)?'
+        loading={isLoading}
         visible={modal === 'REMOVE_USERS'}
-        onAccept={handleDeleteUsers}
+        onAccept={() => handleExcludeUsers(usersToDelete)}
         onCloseRequest={() => setModal(null)}
       />
 
@@ -93,16 +117,16 @@ const DeleteUsers = (props:Props): React.JSX.Element => {
           <Button.Default
             label='Excluir'
             onClick={() => setModal('REMOVE_USERS')}
-            customStyle={{ button: 'py-2 text-sm text-red-500 border-red-500 bg-red-100 font-semibold' }}
+            customStyle={{ button: 'py-2 text-sm w-full text-red-500 border-red-500 bg-red-100 font-semibold' }}
             Icon={() => <FaTrashAlt/>}
           />
         }
 
         <div className='flex-1 min-h-0 w-full flex flex-col border gap-2 overflow-auto bg-white p-2 rounded-xl border-cyan-300'>
-          { filteredUsersToDelete.length > 0 ? (
-            filteredUsersToDelete.map(( user ) => {
+          { usersAvailableToDelete.length > 0 ? (
+            usersAvailableToDelete.map(( user ) => {
               
-              const isSelected = usersToDelete.some((u) => u.id === user.id);
+              const isSelected = usersToDelete.includes(user.id);
 
               return (
                 <button 
@@ -122,7 +146,7 @@ const DeleteUsers = (props:Props): React.JSX.Element => {
                     <ExpansibleImage
                       image={{
                         name : user.name,
-                        uri  : user.photo,
+                        uri  : user.photo ?? 'https://upload.wikimedia.org/wikipedia/commons/7/7c/Profile_avatar_placeholder_large.png?utm_source=commons.wikimedia.org&utm_campaign=index&utm_content=original',
                         size : 'h-12 w-12'
                       }}
                     />
@@ -144,9 +168,12 @@ const DeleteUsers = (props:Props): React.JSX.Element => {
                 </button>       
             )})
           ) : (
-            <NoContent 
-              message={`Nenhum resultado para "${ excludeUserSearchValue }"`}
+            <NoContent
               Icon={() => <FaUserXmark size={22}/>}
+              message={excludeUserSearchValue
+                ? `Nenhum resultado para "${excludeUserSearchValue}"`
+                : 'Nenhum usuário disponível para exclusão'
+              }
             />
           )}
         </div>

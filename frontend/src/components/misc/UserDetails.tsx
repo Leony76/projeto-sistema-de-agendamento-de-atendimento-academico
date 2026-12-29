@@ -2,30 +2,31 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import ExpansibleImage from './ExpansibleImage';
 import NoContent from './NoContent';
-import type { UserDetails as UserDetailsType } from '@shared/types/userDetails.type';
+import type { UserGeneralInfosResponse } from '@shared/types/dtos/userGeneralInfos.dto';
 import { USER_ROLES } from '@frontend/constants/maps/userRoles.map';
 import { Select } from '../select';
 import { Input } from '../input';
 import { FaArrowCircleLeft, FaCalendarAlt, FaExclamation, FaFilter, FaUserAltSlash } from 'react-icons/fa';
-import { STUDENT_APPOINTMENTS_FILTER_MAP, STUDENT_APPOINTMENTS_FILTER_VALUE_MAP } from '@frontend/constants/maps/filters/studentAppoitment.map.filter';
+import { STUDENT_APPOINTMENTS_FILTER_MAP, STUDENT_APPOINTMENTS_FILTER_VALUE_MAP } from '@frontend/constants/maps/filters/userAppointments.map.filter';
 import { FaPersonCircleQuestion, FaClipboardQuestion } from 'react-icons/fa6';
 import { Card } from '../card';
-import { filterProfessorAppointments } from '@frontend/utils/filters/filterProfessorAppointments.util';
-import { filterStudentAppointments } from '@frontend/utils/filters/filterStudentAppointments.util';
-import { filterStudentSolicitationsFromProfessorView } from '@frontend/utils/filters/filterStudentSolicitationsFromProfessorView.util';
-import { filterStudentSolicitations } from '@frontend/utils/filters/filterStudentSolicitations.util';
+import { filterProfessorAppointments, filterStudentAppointments } from '@frontend/utils/filters/filterUserAppointments.filter.util';
 import { Button } from '../button';
 import { formatDateTime } from '@frontend/utils/formats/formatDateTime.util';
-import { PROFESSOR_APPOINTMENTS_FILTER_MAP, PROFESSOR_APPOINTMENTS_FILTER_VALUE_MAP } from '@frontend/constants/maps/filters/professorAppointments.map.filter';
-import { STUDENT_SOLICITATIONS_FILTER_MAP, STUDENT_SOLICITATIONS_FROM_PROFESSOR_VIEW_FILTER_MAP, STUDENT_SOLICITATIONS_FILTER_VALUE_MAP, STUDENT_SOLICITATIONS_FROM_PROFESSOR_VIEW_FILTER_VALUE_MAP } from '@frontend/constants/maps/filters/studentSolicitations.map.filter';
-import { getUserGeneralInfos } from '@frontend/constants/mocks/dto/manager/userGeneralInfos.mock';
+import { PROFESSOR_APPOINTMENTS_FILTER_MAP, PROFESSOR_APPOINTMENTS_FILTER_VALUE_MAP } from '@frontend/constants/maps/filters/userAppointments.map.filter';
 import { noContentFound } from '@frontend/utils/misc/noContentFound.util';
 import { TiInfoLarge } from 'react-icons/ti';
-import type { UserRole } from '../../../../backend/generated/prisma/enums';
+import { UserService } from '@frontend/services/user.service';
+import type { UserRole } from '@shared/types/userRole.type';
+import { apiError } from '@frontend/utils/misc/apiError.util';
+import { useToast } from '@frontend/contexts/ToastContext';
+import { STUDENT_SOLICITATIONS_FILTER_VALUE_MAP, STUDENT_SOLICITATIONS_FROM_PROFESSOR_VIEW_FILTER_VALUE_MAP, type STUDENT_SOLICITATIONS_FILTER_MAP, type STUDENT_SOLICITATIONS_FROM_PROFESSOR_VIEW_FILTER_MAP } from '@frontend/constants/maps/filters/userSolicitations.map.filter';
+import { filterStudentSolicitations, filterStudentSolicitationsFromProfessorView } from '@frontend/utils/filters/filterUserSolicitations.filter.util';
+import type { SelectOptionsSchema } from '@shared/types/selectOptionsSchema.type';
 
 type SearchValue = {
-  appointment  : string;
-  solicitation : string;
+  appointment   : string;
+  solicitation  : string;
 };
 
 type FilterValue = {
@@ -33,22 +34,45 @@ type FilterValue = {
     appointments  : typeof STUDENT_APPOINTMENTS_FILTER_MAP[number]['value'];
     solicitations : typeof STUDENT_SOLICITATIONS_FILTER_MAP[number]['value'];
   };
+  
   professor : {
     appointments  : typeof PROFESSOR_APPOINTMENTS_FILTER_MAP[number]['value'];
     solicitations : typeof STUDENT_SOLICITATIONS_FROM_PROFESSOR_VIEW_FILTER_MAP[number]['value'];
   }; 
 };
 
+type FiltersByRole = Record<
+  Exclude<UserRole, 'MANAGER'>, {
+    appointments: {
+      schema : SelectOptionsSchema,
+      value  : string,
+      setter : (value: any) => void;
+    },
+    solicitations: {
+      schema : SelectOptionsSchema,
+      value  : string,
+      setter : (value: any) => void;
+    },
+  }
+>;
+
+type UserAppointmentsAndSolicitations<T> = Record<
+  Exclude<UserRole, 'MANAGER'>, { appointments: T, solicitations: T }
+>;
+
 export const UserDetails = (): React.JSX.Element => {
 
-  const { id } = useParams();
+  const { id, role } = useParams();
+  const { toast } = useToast();
 
-  const [ user, setUser ] = useState<UserDetailsType | null>(null);
+  const [ user, setUser ] = useState<UserGeneralInfosResponse | null>(null);
   const navigate = useNavigate();
 
+  const formatter = new Intl.ListFormat('pt-BR', { style: 'long', type: 'conjunction' });
+
   const [searchValue, setSearchValue] = useState<SearchValue>({
-    appointment  : '',
-    solicitation : '',
+    appointment   : '',
+    solicitation  : '',
   });
 
   const [userDetailsFilter, setUserDetailsFilter] = useState<FilterValue>({
@@ -56,64 +80,70 @@ export const UserDetails = (): React.JSX.Element => {
     professor : { appointments: 'none', solicitations: 'none' },
   });
 
-  const appointmentsAndSolicitationsByRoleMap = {
-    PROFESSOR: {
-      appointments: filterProfessorAppointments(
-        user?.role === 'PROFESSOR' ? user.appointmentsList : [],
-        searchValue.appointment,
-        userDetailsFilter.professor.appointments,
-      ).map((rest) => ({ ...rest, from: 'PROFESSOR' as const })),
-      solicitations: filterStudentSolicitationsFromProfessorView(
-        user?.role === 'PROFESSOR' ? user.solicitationsList : [],
-        searchValue.solicitation,
-        userDetailsFilter.professor.solicitations,
-      ).map((rest) => ({ ...rest, from: 'PROFESSOR' as const })),
-    },
+  const APPOINTMENTS_AND_SOLICITATIONS_BY_ROLE_MAP: UserAppointmentsAndSolicitations<any[]> = {
     STUDENT: {
       appointments: filterStudentAppointments(
-        user?.role === 'STUDENT' ? user.appointmentsList : [],
+        user?.role === 'STUDENT' ? user.appointments : [],
         searchValue.appointment,
         userDetailsFilter.student.appointments,
       ).map((rest) => ({ ...rest, from: 'STUDENT' as const })),
+
       solicitations: filterStudentSolicitations(
-        user?.role === 'STUDENT' ? user.solicitationsList : [],
+        user?.role === 'STUDENT' ? user.solicitations : [],
         searchValue.solicitation,
         userDetailsFilter.student.solicitations,
       ).map((rest) => ({ ...rest, from: 'STUDENT' as const })),
     },
+
+    PROFESSOR: {
+      appointments: filterProfessorAppointments(
+        user?.role === 'PROFESSOR' ? user.appointments : [],
+        searchValue.appointment,
+        userDetailsFilter.professor.appointments,
+      ).map((rest) => ({ ...rest, from: 'PROFESSOR' as const })),
+
+      solicitations: filterStudentSolicitationsFromProfessorView(
+        user?.role === 'PROFESSOR' ? user.solicitations : [],
+        searchValue.solicitation,
+        userDetailsFilter.professor.solicitations,
+      ).map((rest) => ({ ...rest, from: 'PROFESSOR' as const })),
+    },
   };
 
-  const userNotFoundByFilterByRoleMap = {
+  const USER_NOT_FOUND_BY_FILTER_BY_ROLE_MAP: UserAppointmentsAndSolicitations<string> = {
     STUDENT   : {
       appointments  : STUDENT_APPOINTMENTS_FILTER_VALUE_MAP[userDetailsFilter.student.appointments],
       solicitations : STUDENT_SOLICITATIONS_FILTER_VALUE_MAP[userDetailsFilter.student.solicitations],
     },
+
     PROFESSOR : {
       appointments  : PROFESSOR_APPOINTMENTS_FILTER_VALUE_MAP[userDetailsFilter.professor.appointments],
       solicitations : STUDENT_SOLICITATIONS_FROM_PROFESSOR_VIEW_FILTER_VALUE_MAP[userDetailsFilter.professor.solicitations],
     }
-  } as const;
+  };
 
-  const filtersByRoleMap = {
+  const FILTERS_BY_ROLE_MAP: FiltersByRole = {
     STUDENT: {
       appointments: {
-        schema  : 'STUDENT_APPOINTMENT_FILTER',
-        value   : userDetailsFilter.student.appointments,
+        schema : 'STUDENT_APPOINTMENTS_FILTER',
+        value  : userDetailsFilter.student.appointments,
         setter : (value: FilterValue['student']['appointments']) => setUserDetailsFilter(prev => ({
           ...prev, student: { ...prev.student, appointments: value }
         })),
       },
+      
       solicitations: {
         schema : 'STUDENT_SOLICITATIONS_FILTER',
         value  : userDetailsFilter.student.solicitations,
-        setter :(value: FilterValue['student']['solicitations']) => setUserDetailsFilter(prev => ({
+        setter : (value: FilterValue['student']['solicitations']) => setUserDetailsFilter(prev => ({
           ...prev, student: { ...prev.student, solicitations: value }
         })),
       },
     },
+
     PROFESSOR: {
       appointments: {
-        schema : 'PROFESSOR_APPOINTMENT_FILTER',
+        schema : 'PROFESSOR_APPOINTMENTS_FILTER',
         value  : userDetailsFilter.professor.appointments,
         setter : (value: FilterValue['professor']['appointments']) => setUserDetailsFilter(prev => ({
           ...prev, professor: { ...prev.professor, appointments: value }
@@ -127,48 +157,39 @@ export const UserDetails = (): React.JSX.Element => {
         })),
       },
     }
-  } as const;
+  };
   
   useEffect(() => {
-    if (!id) return;
+    if (!id || !role) return;
 
-    (async(id:number):Promise<void> => {
+    (async(id: number):Promise<void> => {
       try {
-        
-        const user = getUserGeneralInfos(id);
+        const userRole = role.toLocaleUpperCase() as UserRole;
 
-        setUser(user ?? null);
+        const response = await UserService.getUserGeneralInfosById(
+          userRole === 'MANAGER'     ? 'manager'
+          : userRole === 'PROFESSOR' ? 'professor'
+          : 'student', 
+          id
+        );
+         
+        setUser(response);
       } catch (error:unknown) {
-        if (error instanceof Error) console.error(error.message);
+        toast(apiError(error), 'error');
       }
     })(Number(id));
   },[id]);
 
   let noAppointmentsContent  = undefined;
-  let noSolicitationsContent = undefined;
 
   if (user?.role && user.role !== 'MANAGER') {
     noAppointmentsContent = noContentFound(
       `Nenhum agendamento disponível no momento para esse(a) ${USER_ROLES[user.role].toLocaleLowerCase()}!`,
-      userNotFoundByFilterByRoleMap[user.role].appointments,
+      USER_NOT_FOUND_BY_FILTER_BY_ROLE_MAP[user.role].appointments,
       searchValue.appointment,
       (
         userDetailsFilter.student.appointments !== 'none'   ||
         userDetailsFilter.professor.appointments !== 'none'
-      ),
-      {
-        notFound   : FaPersonCircleQuestion,
-        notContent : FaClipboardQuestion
-      },
-    );
-
-    noSolicitationsContent = noContentFound(
-      `Nenhuma solicitação disponível no momento para esse(a) ${USER_ROLES[user.role].toLocaleLowerCase()}!`,
-      userNotFoundByFilterByRoleMap[user.role].solicitations,
-      searchValue.solicitation,
-      (
-        userDetailsFilter.student.solicitations !== 'none'  ||
-        userDetailsFilter.professor.solicitations !== 'none'
       ),
       {
         notFound   : FaPersonCircleQuestion,
@@ -206,7 +227,7 @@ export const UserDetails = (): React.JSX.Element => {
       <ExpansibleImage
         image={{
           name : user.name,
-          uri  : user.photo,
+          uri  : user.photo || 'https://upload.wikimedia.org/wikipedia/commons/7/7c/Profile_avatar_placeholder_large.png?utm_source=commons.wikimedia.org&utm_campaign=index&utm_content=original',
           size : 'h-35 w-35', 
         }}
       />
@@ -236,11 +257,11 @@ export const UserDetails = (): React.JSX.Element => {
             { user.role !== 'MANAGER' &&
               <>
                 <li className='text-sm text-orange-400 font-semibold'>
-                  Agendamentos: <span className='text-cyan-500 font-normal'>{ user.appointments }</span>
+                  Agendamentos: <span className='text-cyan-500 font-normal'>{ user.appointments.length ?? 'Nenhuma' }</span>
                 </li>
 
                 <li className='text-sm text-orange-400 font-semibold'>
-                  Solicitações: <span className='text-cyan-500 font-normal'>{ user.appointments }</span>
+                  Solicitações: <span className='text-cyan-500 font-normal'>{ user.appointments.filter((appointment) => appointment.status === 'PENDING').length || 'Nenhuma' }</span>
                 </li>
               </>
             }
@@ -248,6 +269,12 @@ export const UserDetails = (): React.JSX.Element => {
             { user.role === 'STUDENT' &&
               <li className='text-sm text-orange-400 font-semibold'>
                 E-mail: <span className='text-cyan-500 font-normal'>{ user.email }</span>
+              </li>
+            }
+
+            { user.role === 'PROFESSOR' &&
+              <li className='text-sm text-orange-400 font-semibold'>
+                Diciplina(s): <span className='text-cyan-500 font-normal'>{ formatter.format(user.disciplines) || 'Nenhuma' }</span>
               </li>
             }
 
@@ -277,16 +304,16 @@ export const UserDetails = (): React.JSX.Element => {
                 <Select.Default
                   Icon={() => <FaFilter size={13}/>}
                   placeholder='Filtro'
-                  optionsSchema={filtersByRoleMap[user.role].appointments.schema}
-                  customStyle={{ container: '', options: { button: 'text-xs' } }}
-                  value={filtersByRoleMap[user.role].appointments.value}
-                  onSelect={(value) => filtersByRoleMap[user.role].appointments.setter(value as any)}
+                  optionsSchema={FILTERS_BY_ROLE_MAP[user.role].appointments.schema}
+                  customStyle={{ options: { button: 'text-xs' } }}
+                  value={FILTERS_BY_ROLE_MAP[user.role].appointments.value}
+                  onSelect={(value) => FILTERS_BY_ROLE_MAP[user.role].appointments.setter(value as any)}
                 />
               </div>
 
               <div className='flex-1 min-h-0 max-h-74 flex w-full flex-col gap-2 overflow-auto bg-white p-2 rounded-xl border border-cyan-300'>
-                { appointmentsAndSolicitationsByRoleMap[user.role].appointments.length > 0 ? (
-                  appointmentsAndSolicitationsByRoleMap[user.role].appointments.map(( appointment ) => (
+                { APPOINTMENTS_AND_SOLICITATIONS_BY_ROLE_MAP[user.role].appointments.length > 0 ? (
+                  APPOINTMENTS_AND_SOLICITATIONS_BY_ROLE_MAP[user.role].appointments.map(( appointment ) => (
                     <Card.Appointment
                       smVersion
                       key={appointment.id}
@@ -300,18 +327,18 @@ export const UserDetails = (): React.JSX.Element => {
                   />
                 )}
               </div>
-            </div>
+            </div>     
 
             <div className='flex flex-col items-center mt-2 gap-3'>
-              <h3 className='text-cyan-500 text-lg font-semibold flex items-center gap-1'>
-                <FaExclamation />
+              <h3 className='text-cyan-500 text-lg font-semibold flex items-center gap-1.5'>
+                <FaExclamation size={16}/>
                 Solicitações
               </h3>
 
               <div className='flex gap-2 w-full'>
                 <Input.Search
-                  onChange={(e) => setSearchValue(prev => ({ ...prev, solicitation: e.target.value}))}
-                  onClear={() => setSearchValue(prev => ({ ...prev, solicitation: ''}))}
+                  onChange={(e) => setSearchValue(prev => ({ ...prev, solicitation: e.target.value }))}
+                  onClear={() => setSearchValue(prev => ({ ...prev, solicitation: '' }))}
                   placeholder='Pesquisar...'
                   value={searchValue.solicitation}
                   customStyle={{ input: 'flex-2' }}
@@ -320,30 +347,30 @@ export const UserDetails = (): React.JSX.Element => {
                 <Select.Default
                   Icon={() => <FaFilter size={13}/>}
                   placeholder='Filtro'
-                  optionsSchema={filtersByRoleMap[user.role].solicitations.schema}
-                  customStyle={{ container: '', options: { button: 'text-xs' } }}
-                  value={filtersByRoleMap[user.role].solicitations.value}
-                  onSelect={(value) => filtersByRoleMap[user.role].solicitations.setter(value as any)}
+                  optionsSchema={FILTERS_BY_ROLE_MAP[user.role].solicitations.schema}
+                  customStyle={{ options: { button: 'text-xs' } }}
+                  value={FILTERS_BY_ROLE_MAP[user.role].solicitations.value}
+                  onSelect={(value) => FILTERS_BY_ROLE_MAP[user.role].solicitations.setter(value as any)}
                 />
               </div>
 
-              <div className='flex-1 grid grid-cols-1 min-h-0 max-h-74 w-full flex-col gap-2 overflow-auto bg-white p-2 rounded-xl border border-cyan-300'>
-                { appointmentsAndSolicitationsByRoleMap[user.role].solicitations.length > 0 ? (
-                  appointmentsAndSolicitationsByRoleMap[user.role].solicitations.map(( solicitation ) => (
+              <div className='flex-1 min-h-0 max-h-74 flex w-full flex-col gap-2 overflow-auto bg-white p-2 rounded-xl border border-cyan-300'>
+                { APPOINTMENTS_AND_SOLICITATIONS_BY_ROLE_MAP[user.role].solicitations.length > 0 ? (
+                  APPOINTMENTS_AND_SOLICITATIONS_BY_ROLE_MAP[user.role].solicitations.map(( solicitation ) => (
                     <Card.Solicitation
                       smVersion
                       key={solicitation.id}
                       { ...solicitation }
                     />
-                  ))       
+                  ))
                 ) : (
                   <NoContent
-                    Icon={noSolicitationsContent?.Icon}
-                    message={noSolicitationsContent?.message ?? ''}
+                    Icon={noAppointmentsContent?.Icon}
+                    message={noAppointmentsContent?.message ?? 'Indisponível'}
                   />
                 )}
               </div>
-            </div>          
+            </div>        
           </>
         }
       </div>

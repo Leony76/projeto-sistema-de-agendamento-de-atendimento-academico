@@ -1,15 +1,26 @@
 import { Button } from '@frontend/components/button'
 import { Input } from '@frontend/components/input'
-import type { UserRole } from '@shared/types/userRole.type'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { loginSchema, type LoginFormData } from '@frontend/schemas/login.schema'
+import { useToast } from '@frontend/contexts/ToastContext'
+import { AuthService } from '@frontend/services/auth.service'
+import { useAuth } from '@frontend/hooks/useAuth.hook'
+import { apiError } from '@frontend/utils/misc/apiError.util'
+import { loginSchema, type LoginFormData } from '@shared/schemas/login.schema'
+import background from '@frontend/assets/student_background.avif';
+
+type LoginAs = 'STUDENT' | 'GENERIC';
 
 const Login = (): React.JSX.Element => {
 
   const navigate = useNavigate();
+  const { toast } = useToast();
+  const { login } = useAuth();
+
+  const [selectedTab, setSelectedTab] = useState<LoginAs>('STUDENT');
+  const [loading, setLoading] = useState<boolean>(false);
 
   const { 
     register, 
@@ -19,42 +30,75 @@ const Login = (): React.JSX.Element => {
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      role       : 'STUDENT',
-      identifier : '',
+      role       : selectedTab,
+      ra         : '',
+      email      : '',  
       password   : '',
     }
   });
 
-  const handleTabChange = (tab: Exclude<UserRole, 'MANAGER'>): void => {
+  const handleTabChange = (tab: LoginAs): void => {
     setSelectedTab(tab);
     setValue('role', tab);
   };
 
-  const [selectedTab, setSelectedTab] = useState<Exclude<UserRole, 'MANAGER'>>('STUDENT');
 
-  const INPUT_MAP = {
-    PROFESSOR: {
-      label: 'E-mail',
-      placeholder: 'Insira seu E-mail',
-      type: 'email',
-      maxLengh: 255,
+  const INPUT_MAP: Record<LoginAs, any> = {
+    'GENERIC': {
+      label       : 'E-mail',
+      placeholder : 'Insira seu E-mail',
+      type        : 'email',
+      maxLengh    : 255,
+      identifier  : 'email',
+      error       : (errors as any).email?.message,
     }, 
-    STUDENT: {
-      label: 'RA',
-      placeholder: 'Insira seu RA',
-      type: 'number',
-      maxLengh: 11,
+    'STUDENT': {
+      label       : 'RA',
+      placeholder : 'Insira seu RA',
+      type        : 'number',
+      maxLengh    : 11,
+      identifier  : 'ra',
+      error       : (errors as any).ra?.message,
     },
   };
 
-  const handleLogin = async(): Promise<void> => {
-    navigate('/home')
+  const handleLogin = async(data: LoginFormData): Promise<void> => {
+    try {
+      setLoading(true);
+
+      const loginAs: Lowercase<LoginAs> = data.role === 'STUDENT'
+        ? 'student'
+        : 'generic'
+      ;
+
+      const response = await AuthService.login(loginAs, data);
+
+      login(response.data.token, response.data.user);
+          
+      navigate('/home', {
+        state: {
+          success: `Bem-vindo(a) de volta, ${response.data.user.name.split(' ')[0]}!`,
+        }
+      });
+    } catch (error:unknown) {
+      toast(apiError(error), 'error');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className='grid grid-cols-[1fr_450px] min-h-screen'>
-      <div className='bg-cyan-100/50 p-6'>
-        <h1 className='text-2xl font-bold text-orange-500 text-shadow-2xs'>
+      <div
+      className="p-6 bg-cover bg-center"
+      style={{
+        backgroundImage: `
+          linear-gradient(rgba(207, 250, 254, 0.5), #FFF7F2),
+          url(${background})
+        `
+      }}
+      >
+        <h1 className="text-2xl font-bold text-orange-500 text-shadow-2xs">
           Sistema de Agendamento Acadêmico Online
         </h1>
       </div>
@@ -78,10 +122,10 @@ const Login = (): React.JSX.Element => {
           </button>
 
           <button 
-          onClick={() => handleTabChange('PROFESSOR')}
+          onClick={() => handleTabChange('GENERIC')}
           className={`
             cursor-pointer py-2 flex-1 border-b-2 
-            ${ selectedTab === 'PROFESSOR' 
+            ${ selectedTab === 'GENERIC' 
               ? 'bg-linear-to-t from-cyan-100 to-transparent border-cyan-500/20 text-cyan-300' 
               : 'border-cyan-500/50 text-cyan-500' 
             }
@@ -94,8 +138,8 @@ const Login = (): React.JSX.Element => {
           label={INPUT_MAP[selectedTab].label}
           placeholder={INPUT_MAP[selectedTab].placeholder}
           type={INPUT_MAP[selectedTab].type}
-          error={errors.identifier?.message} 
-          {...register('identifier', {
+          error={INPUT_MAP[selectedTab].error} 
+          {...register(INPUT_MAP[selectedTab].identifier, {
             setValueAs: (v) => v.trim(), 
           })}
         />
@@ -110,13 +154,18 @@ const Login = (): React.JSX.Element => {
           })}
         />
 
-        <Link className='text-sm self-end text-cyan-500 underline' to={'/forgot-password'}>
+        {/* <Link className='text-sm self-end text-cyan-500 underline' to={'/forgot-password'}>
           Esqueci a senha
-        </Link>
+        </Link> */}
 
         <Button.Default
-          label='Entrar'
+          label={loading ? 'Entrando' : 'Entrar'}
+          loading={loading}
+          disabled={loading}
           onClick={handleSubmit(handleLogin)}
+          customStyle={{
+            button: 'w-full'
+          }}
         />
       
         <p className='flex gap-1 text-sm text-orange-500'>
