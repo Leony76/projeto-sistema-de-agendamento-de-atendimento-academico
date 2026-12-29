@@ -6,10 +6,6 @@ consulta de professores e disciplinas, o envio e acompanhamento de
 solicitações, o gerenciamento de agendas e salas e a visualização de
 informações administrativas.
 
-## 🔗 Repositório:
-
-https://github.com/Leony76/projeto-sistema-de-agendamento-de-atendimento-academico
-
 ## ✨ Funcionalidades
 
 O sistema possui três perfis de acesso: **Estudante** ,
