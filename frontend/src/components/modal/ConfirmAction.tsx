@@ -49,7 +49,7 @@ const ConfirmAction = (props:Props): React.JSX.Element | false => {
               loading={props.loading}
               disabled={props.loading}
               Icon={() => <FaCheck />}
-              customStyle={{ button: 'py-1 text-green-500 boder border-green-500 bg-green-50' }}
+              customStyle={{ button: 'py-1 w-full text-green-500 boder border-green-500 bg-green-50' }}
             />
 
             <Button.Default
@@ -57,7 +57,7 @@ const ConfirmAction = (props:Props): React.JSX.Element | false => {
               Icon={() => <MdClose className='scale-[1.5]'/>}
               disabled={props.loading}
               onClick={props.onCloseRequest}
-              customStyle={{ button: 'py-1 text-red-500 border border-red-500 bg-red-50' }}
+              customStyle={{ button: 'py-1 w-full text-red-500 border border-red-500 bg-red-50' }}
             />
           </div>
         </div>

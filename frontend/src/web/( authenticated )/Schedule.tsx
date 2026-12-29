@@ -114,7 +114,6 @@ const Schedule = (): React.JSX.Element => {
 
     (async () => {
       try {
-
         const slots = await ScheduleService.getProfessorAvailableSlotsToSchedule(
           selectedProfessorData.id,
           new Date(appointmentDate),
@@ -130,6 +129,9 @@ const Schedule = (): React.JSX.Element => {
   }, [selectedProfessorData, appointmentDate]);
 
   useEffect(() => {
+
+    window.document.title = 'Agendar - Sistema de Agendamento Acadêmico Online';
+
     (async():Promise<void> => {
       try {
         const [ availableProfessors ] = await Promise.all([
@@ -309,7 +311,7 @@ const Schedule = (): React.JSX.Element => {
                     disabled={Object.keys(errors).length > 0}
                     onClick={handleSubmit(handleAppointmentSolicitation)}
                     Icon={() => <FaExclamation />}
-                    customStyle={{ button: 'py-1.5! font-semibold' }}
+                    customStyle={{ button: 'py-1.5! w-full font-semibold' }}
                   />
                 </div>
               </div>

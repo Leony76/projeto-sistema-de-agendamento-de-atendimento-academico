@@ -14,6 +14,7 @@
     "target": "ES2023",
     "esModuleInterop": true,
     "ignoreDeprecations": "6.0",
+    
 
      "types": ["node", "jest"],
     // For nodejs:
@@ -36,7 +37,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
-    "noPropertyAccessFromIndexSignature": true,
+    "noPropertyAccessFromIndexSignature": false,
 
     // Recommended Options
     "strict": true,

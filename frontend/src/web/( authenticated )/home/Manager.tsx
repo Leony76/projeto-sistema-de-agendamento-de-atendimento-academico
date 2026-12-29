@@ -227,7 +227,7 @@ const Manager = (): React.JSX.Element => {
               <Select.Default
                 Icon={() => <FaFilter size={13}/>}
                 placeholder='Filtro'
-                customStyle={{ container: 'flex-[1.3]', options: { button: 'text-xs' } }}
+                customStyle={{ container: '', options: { button: 'text-xs' } }}
                 optionsSchema={filtersByRoleMap[userRoleList].schema}
                 value={filtersByRoleMap[userRoleList].value}
                 onSelect={(value) => filtersByRoleMap[userRoleList].setter(value as any)}

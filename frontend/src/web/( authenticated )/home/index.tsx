@@ -15,6 +15,10 @@ const Home = (): React.JSX.Element | null => {
   const navigate = useNavigate();
   
   useEffect(() => {
+    window.document.title = 'Home - Sistema de Agendamento Acadêmico Online';
+  }, []);
+
+  useEffect(() => {
     const successMessage = location.state?.success;
 
     if (successMessage) {

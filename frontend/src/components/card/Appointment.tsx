@@ -145,7 +145,7 @@ const Appointment = (props:Props): React.JSX.Element => {
         { user.role === 'PROFESSOR' &&
           <>
             <p className='text-sm text-gray-400 -mb-1'>
-              Marcar como
+              Marcar como:
             </p>
 
             <div className='flex gap-2'>

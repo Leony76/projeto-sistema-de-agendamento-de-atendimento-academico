@@ -287,6 +287,9 @@ const Requests = ():React.JSX.Element => {
 
 
   useEffect(() => {
+
+     window.document.title = 'Solicitações - Sistema de Agendamento Acadêmico Online';
+
     (async() => {
       try {
         switch (role) {

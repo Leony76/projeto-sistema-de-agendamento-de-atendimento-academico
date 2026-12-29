@@ -9,6 +9,7 @@ import { AuthService } from '@frontend/services/auth.service'
 import { useAuth } from '@frontend/hooks/useAuth.hook'
 import { apiError } from '@frontend/utils/misc/apiError.util'
 import { loginSchema, type LoginFormData } from '@shared/schemas/login.schema'
+import background from '@frontend/assets/student_background.avif';
 
 type LoginAs = 'STUDENT' | 'GENERIC';
 
@@ -88,8 +89,16 @@ const Login = (): React.JSX.Element => {
 
   return (
     <div className='grid grid-cols-[1fr_450px] min-h-screen'>
-      <div className='bg-cyan-100/50 p-6'>
-        <h1 className='text-2xl font-bold text-orange-500 text-shadow-2xs'>
+      <div
+      className="p-6 bg-cover bg-center"
+      style={{
+        backgroundImage: `
+          linear-gradient(rgba(207, 250, 254, 0.5), #FFF7F2),
+          url(${background})
+        `
+      }}
+      >
+        <h1 className="text-2xl font-bold text-orange-500 text-shadow-2xs">
           Sistema de Agendamento Acadêmico Online
         </h1>
       </div>
@@ -145,15 +154,18 @@ const Login = (): React.JSX.Element => {
           })}
         />
 
-        <Link className='text-sm self-end text-cyan-500 underline' to={'/forgot-password'}>
+        {/* <Link className='text-sm self-end text-cyan-500 underline' to={'/forgot-password'}>
           Esqueci a senha
-        </Link>
+        </Link> */}
 
         <Button.Default
           label={loading ? 'Entrando' : 'Entrar'}
           loading={loading}
           disabled={loading}
           onClick={handleSubmit(handleLogin)}
+          customStyle={{
+            button: 'w-full'
+          }}
         />
       
         <p className='flex gap-1 text-sm text-orange-500'>

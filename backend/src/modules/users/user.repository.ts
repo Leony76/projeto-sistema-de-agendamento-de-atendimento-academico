@@ -164,11 +164,51 @@ export class UserRepository {
   }
 
   public static async excludeUsers(ids: number[]) {
-    await prisma.user.updateMany({
-      where: {
-        id: { in: ids },
-      },
-      data: { deletedAt: new Date() },
+    const now = new Date();
+
+    await prisma.$transaction(async (tx) => {
+      const appointments = await tx.appointment.findMany({
+        where: {
+          OR: [
+            { studentId: { in: ids } },
+            { professorId: { in: ids } },
+          ],
+          dateTime: { gte: now },
+          deletedAt: null,
+          status: {
+            in: ["PENDING", "ACCEPTED", "CONFIRMED"],
+          },
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      const appointmentIds = appointments.map(
+        (appointment) => appointment.id
+      );
+
+      if (appointmentIds.length > 0) {
+        await tx.appointment.updateMany({
+          where: {
+            id: { in: appointmentIds },
+          },
+          data: {
+            status: "CANCELED",
+            roomId: null,
+          },
+        });
+      }
+
+      await tx.user.updateMany({
+        where: {
+          id: { in: ids },
+          deletedAt: null,
+        },
+        data: {
+          deletedAt: now,
+        },
+      });
     });
   }
 

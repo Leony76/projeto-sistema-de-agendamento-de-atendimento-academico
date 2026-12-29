@@ -8,6 +8,7 @@ import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom'
 import { apiError } from '@frontend/utils/misc/apiError.util';
 import { useAuth } from '@frontend/hooks/useAuth.hook';
+import background from '@frontend/assets/professor_manager_background.webp';
 
 const Register = (): React.JSX.Element => {
 
@@ -54,7 +55,15 @@ const Register = (): React.JSX.Element => {
 
   return (
     <div className='grid grid-cols-[1fr_450px] min-h-screen'>
-      <div className='bg-cyan-100/50 p-6'>
+      <div
+      className="p-6 bg-cover bg-center"
+      style={{
+        backgroundImage: `
+          linear-gradient(rgba(207, 250, 254, 0.5), #FFF7F2),
+          url(${background})
+        `
+      }}
+      >
         <h1 className='text-2xl font-bold text-orange-500 text-shadow-2xs'>
           Sistema de Agendamento Acadêmico Online
         </h1>
@@ -124,6 +133,9 @@ const Register = (): React.JSX.Element => {
         <Button.Default
           label='Cadastrar'
           onClick={handleSubmit(handleRegister)}
+          customStyle={{
+            button: 'w-full'
+          }}
         />
       
         <p className='flex gap-1 text-sm text-orange-500'>

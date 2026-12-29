@@ -301,7 +301,7 @@ const NewUser = (props:Props): React.JSX.Element => {
         disabled={Object.keys(errors).length > 0 || loading}
         onClick={handleSubmit(handleNewUser)}
         Icon={() => <FaUserPlus />}
-        customStyle={{ button: 'py-2 font-semibold' }}
+        customStyle={{ button: 'py-2 font-semibold w-full' }}
       />
       
       <div className='flex gap-1 text-yellow-500'>

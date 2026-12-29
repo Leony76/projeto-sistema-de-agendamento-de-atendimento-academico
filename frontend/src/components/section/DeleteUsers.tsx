@@ -32,6 +32,7 @@ const DeleteUsers = (props:Props): React.JSX.Element => {
   const loggedUserId = user.id; 
 
   const [modal, setModal] = useState<'REMOVE_USERS' | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [excludeUserSearchValue, setExcludeUserSearchValue] = useState<string>('');
   const [usersToDelete, setUsersToDelete] = useState<number[]>([]);
   
@@ -49,6 +50,9 @@ const DeleteUsers = (props:Props): React.JSX.Element => {
   );
 
   const handleExcludeUsers = async(ids: number[]): Promise<void> => {
+    if (isLoading) return;
+    setIsLoading(true);
+
     try {
       const response = await UserService.excludeUsers(ids);
 
@@ -60,6 +64,8 @@ const DeleteUsers = (props:Props): React.JSX.Element => {
       }
     } catch (error:unknown) {
       toast(apiError(error), 'error');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -81,6 +87,7 @@ const DeleteUsers = (props:Props): React.JSX.Element => {
       <Modal.ConfirmAction
         title='Excluir usuário(s)'
         message='Tem certeza em excluir esse(s) usuário(s)?'
+        loading={isLoading}
         visible={modal === 'REMOVE_USERS'}
         onAccept={() => handleExcludeUsers(usersToDelete)}
         onCloseRequest={() => setModal(null)}
@@ -110,7 +117,7 @@ const DeleteUsers = (props:Props): React.JSX.Element => {
           <Button.Default
             label='Excluir'
             onClick={() => setModal('REMOVE_USERS')}
-            customStyle={{ button: 'py-2 text-sm text-red-500 border-red-500 bg-red-100 font-semibold' }}
+            customStyle={{ button: 'py-2 text-sm w-full text-red-500 border-red-500 bg-red-100 font-semibold' }}
             Icon={() => <FaTrashAlt/>}
           />
         }

@@ -132,7 +132,7 @@ const RoomsDetails = (props:Props): React.JSX.Element => {
               label='Adicionar'
               onClick={handleSubmit(handleNewRoom)}
               Icon={() => <MdMeetingRoom size={18}/>}
-              customStyle={{ button: 'h-10 font-semibold mt-2' }}
+              customStyle={{ button: 'h-10 w-full font-semibold mt-2' }}
             />
           </div>
         ) : (onDetails && selectedRoom) ? (
@@ -215,7 +215,7 @@ const RoomsDetails = (props:Props): React.JSX.Element => {
           </>
         ) : (
           <div className="h-[85%] flex flex-col justify-center">
-            <div>
+            <div className="px-4">
               <NoContent 
                 message="Nenhuma sala cadastrada no sistema"
                 Icon={() => <MdOutlineNoMeetingRoom size={22}/>}
@@ -227,7 +227,7 @@ const RoomsDetails = (props:Props): React.JSX.Element => {
                 disabled={loading}
                 onClick={() => setNewRoom(true)}
                 Icon={() => <MdMeetingRoom size={18}/>}
-                customStyle={{ button: 'py-1 font-semibold' }}
+                customStyle={{ button: 'py-1 w-full font-semibold' }}
               />
             </div>
           </div>

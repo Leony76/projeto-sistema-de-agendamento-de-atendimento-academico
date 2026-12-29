@@ -29,7 +29,7 @@ export class MailService {
 
         ${ra
           ? `<p><strong>RA:</strong> ${ra}</p>`
-          : `<p><strong>E-mail de acesso:</strong> ${process.env['EMAIL_USER']}</p>`
+          : `<p><strong>E-mail de acesso:</strong> ${to}</p>`
         }
 
         <p>
